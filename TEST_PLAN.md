@@ -17,7 +17,8 @@ Testing is organized in three tiers that build on each other.
 
 ## Prerequisites
 
-- Crystal >= 1.0.0
+- Crystal >= 1.20.0
+- just
 - Linux with glibc (tested on Alma 9, Ubuntu 22.04+, Debian 12+)
 - bash >= 4.0 (for `mapfile`, associative arrays)
 - Standard tools: shuf, awk, grep, bc, wc, head, date
@@ -32,7 +33,7 @@ No root needed. Run on every commit.
 
 ### 1.1 Build the shared library
 
-    make
+    just build
 
 Compiles `src/libnss_exec.cr` into `libnss_exec.so.2` with `--release --no-debug`.
 
@@ -40,19 +41,19 @@ Compiles `src/libnss_exec.cr` into `libnss_exec.so.2` with `--release --no-debug
 
 ### 1.2 Symbol verification
 
-    make symbols
+    just symbols
 
-Confirms all 14 expected NSS entry points are exported:
+Confirms all 15 expected NSS entry points are exported:
 
 - `_nss_exec_setpwent`, `_nss_exec_endpwent`, `_nss_exec_getpwent_r`, `_nss_exec_getpwuid_r`, `_nss_exec_getpwnam_r`
 - `_nss_exec_setgrent`, `_nss_exec_endgrent`, `_nss_exec_getgrent_r`, `_nss_exec_getgrgid_r`, `_nss_exec_getgrnam_r`
-- `_nss_exec_setspent`, `_nss_exec_endspent`, `_nss_exec_getspent_r`, `_nss_exec_getspnam_r`
+- `_nss_exec_setspent`, `_nss_exec_endspent`, `_nss_exec_getspent_r`, `_nss_exec_getspnam_r`, `_nss_exec_initgroups_dyn`
 
-**Pass criteria:** 14 symbols present in `nm -D` output.
+**Pass criteria:** 15 symbols present in `nm -D` output.
 
 ### 1.3 Formatting check
 
-    make check
+    just check
 
 Verifies source conforms to Crystal's canonical formatting.
 
@@ -60,14 +61,22 @@ Verifies source conforms to Crystal's canonical formatting.
 
 ### 1.4 Ameba static analysis
 
-    make deps   # one-time: installs Ameba shard
-    make lint
+    just deps   # one-time: installs Ameba and Minitest shards
+    just lint
 
-Runs the Ameba linter across `src/`.
+Runs the Ameba linter across the repo (source and specs).
 
 **Pass criteria:** 0 issues reported.
 
-### 1.5 Library load test
+### 1.5 Minitest specs
+
+    just spec
+
+Runs the Crystal minitest suite covering all 15 NSS entry points via temporary fake helper scripts.
+
+**Pass criteria:** all specs pass, exit code 0.
+
+### 1.6 Library load test
 
     python3 -c "import ctypes; ctypes.CDLL('./libnss_exec.so.2'); print('OK')"
 
@@ -179,13 +188,13 @@ Use a disposable environment:
     git clone <repo_url>
     cd libnss_exec-crystal
 
-    make
-    make symbols
+    just build
+    just symbols
     file libnss_exec.so.2     # Should show: ELF 64-bit LSB shared object
 
 #### Step 4: Install the shared library
 
-    sudo make install
+    sudo just install
 
     # Verify
     ldconfig -p | grep nss_exec
@@ -284,7 +293,7 @@ Verified passing on Alma 9 with Crystal 1.19.1:
 ### 3.4 Cleanup / rollback
 
     sudo cp /etc/nsswitch.conf.backup /etc/nsswitch.conf
-    sudo make uninstall
+    sudo just uninstall
     sudo rm /sbin/nss_exec
     getent passwd root  # Verify system is back to normal
 
@@ -292,7 +301,7 @@ Verified passing on Alma 9 with Crystal 1.19.1:
 
 ## What Is NOT Tested (and Why)
 
-- **Crystal unit specs:** v3.0.0 uses raw C calls only. The parsing logic is tested indirectly through the stress tests, which verify data integrity (script output vs getent output) for hundreds of entries.
+- **Real glibc NSS path in unit specs:** `just spec` calls the exported entry points in-process against a fake helper; Tier 3 stress tests cover the real glibc integration.
 - **SELinux/AppArmor:** environment-specific; document as a manual step for production.
 - **32-bit architectures:** Crystal's 32-bit support is limited.
 - **musl libc:** NSS is a glibc concept; musl does not support NSS modules.
@@ -304,7 +313,7 @@ Verified passing on Alma 9 with Crystal 1.19.1:
 ## Quick Reference
 
     # Tier 1 (every commit)
-    make && make symbols && make check && make lint
+    just ci
 
     # Tier 2 (script-only, no root)
     cd test && ./generate_test_data.sh && ./stress_test.sh -N

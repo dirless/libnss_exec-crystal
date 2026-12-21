@@ -22,11 +22,13 @@ jobs:
 
       - uses: crystal-lang/install-crystal@v1
 
+      - uses: extractions/setup-just@v2
+
       - name: Build libnss_exec.so.2
-        run: make build
+        run: just build
 
       - name: Verify exported symbols
-        run: make symbols
+        run: just symbols
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

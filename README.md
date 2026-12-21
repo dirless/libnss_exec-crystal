@@ -30,16 +30,16 @@ not depending on the Crystal runtime at all.
 
 ## Building
 
-Requires Crystal >= 1.0.0 and Linux with glibc.
+Requires Crystal >= 1.20.0, `just`, and Linux with glibc.
 
-    make                # Build libnss_exec.so.2
-    make symbols        # Verify exported NSS entry points
-    make format         # Auto-format source
+    just build          # Build libnss_exec.so.2
+    just symbols        # Verify exported NSS entry points
+    just format         # Auto-format source
 
 ## Installation
 
     # Build and install the library
-    sudo make install
+    sudo just install
 
     # Install your lookup script
     sudo cp examples/nss_exec.sh /sbin/nss_exec
@@ -94,6 +94,9 @@ path is recommended.
 
 ## Testing
 
+    # Minitest suite (no root needed)
+    just spec
+
     # Generate test data (1000 users, 100 groups)
     cd test
     ./generate_test_data.sh -u 1000 -g 100
@@ -109,12 +112,13 @@ See [TEST_PLAN.md](TEST_PLAN.md) for the complete test plan.
 ## Project structure
 
     src/libnss_exec.cr         Single-file NSS module (no GC, no runtime)
+    spec/                      Minitest suite covering all 15 NSS entry points
     test/generate_test_data.sh Generates randomized test data + lookup script
     test/stress_test.sh        Comprehensive stress test suite
     examples/nss_exec.sh       Example lookup script
     TEST_PLAN.md               Full test plan with installation guide
     CHANGELOG.md               Version history
-    Makefile                   Build, install, format, lint
+    justfile                   Build, install, format, lint, spec
 
 ## License
 

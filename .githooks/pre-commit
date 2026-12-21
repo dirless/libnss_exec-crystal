@@ -2,7 +2,7 @@
 # Pre-commit gate: no credential-shaped strings in staged added lines,
 # ameba must be clean, Crystal formatting must pass, and the compiler must
 # print no warnings (deprecations included). Commits that touch no Crystal
-# or shard files skip the Crystal gate. Enabled by `make hooks` (or
+# or shard files skip the Crystal gate. Enabled by `just hooks` (or
 # `git config core.hooksPath .githooks`).
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
@@ -31,7 +31,7 @@ AMEBA=lib/ameba/bin/ameba
 fail=0
 
 if [ ! -x "$AMEBA" ]; then
-  echo "pre-commit: $AMEBA missing; run \`make lint\` to build and run ameba" >&2
+  echo "pre-commit: $AMEBA missing; run \`just lint\` to build and run ameba" >&2
   exit 1
 fi
 
@@ -41,17 +41,19 @@ if ! out=$("$AMEBA" --no-color 2>&1); then
   fail=1
 fi
 
-if ! out=$(crystal tool format --check src/ 2>&1); then
+if ! out=$(crystal tool format --check src/ spec/ 2>&1); then
   echo "$out" | tail -40
-  echo "pre-commit: Crystal formatting is not clean (run 'make format')" >&2
+  echo "pre-commit: Crystal formatting is not clean (run 'just format')" >&2
   fail=1
 fi
 
-if ! out=$(crystal build --no-codegen --warnings all --exclude-warnings lib --error-on-warnings src/libnss_exec.cr -o /dev/null 2>&1); then
-  echo "$out" | tail -40
-  echo "pre-commit: the compiler reported warnings or errors" >&2
-  fail=1
-fi
+for entry in src/libnss_exec.cr spec/*_spec.cr; do
+  if ! out=$(crystal build --no-codegen --warnings all --exclude-warnings lib --error-on-warnings "$entry" -o /dev/null 2>&1); then
+    echo "$out" | tail -40
+    echo "pre-commit: the compiler reported warnings or errors for $entry" >&2
+    fail=1
+  fi
+done
 
 if [ "$fail" -ne 0 ]; then
   echo "pre-commit: fix every finding before committing (no exceptions)." >&2

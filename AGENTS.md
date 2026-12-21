@@ -24,16 +24,19 @@ Everything lives in a single file, `src/libnss_exec.cr` (~790 lines), which:
 - Crystal `>= 1.20.0` per `shard.yml` (README/TEST_PLAN still say `>= 1.0.0`)
 - Linux with glibc only; x86_64 and aarch64 release builds
 - Builds `libnss_exec.so.2` with SONAME `libnss_exec.so.2`
-- `shard.yml` version is `1.1.0`; `CHANGELOG.md`, `Makefile`, and `README.md` still label the rewrite v3.0.0
+- `shard.yml` version is `1.1.0`; `CHANGELOG.md` and `README.md` still label the rewrite v3.0.0
+- Specs use the `weirdbricks/minitest.cr` fork (`v1.8.2-weirdbricks.1`) and run with `crystal spec`; they may use Crystal stdlib, unlike the module source
 
 ## Key files
 
 | File | Purpose |
 |------|---------|
 | `src/libnss_exec.cr` | Entire module: all 15 NSS entry points and helpers |
-| `Makefile` | Build, install, symbols, format/check, deps/lint, clean |
-| `shard.yml` | Shard metadata and Ameba 1.7 dev dependency |
+| `justfile` | Developer tasks: build, install, symbols, format/check, deps/lint, spec, hooks, clean |
+| `shard.yml` | Shard metadata, Ameba 1.7, and weirdbricks Minitest dev dependencies |
 | `.githooks/pre-commit` | Secret scan, ameba, format check, and compiler warning gate |
+| `spec/support/minitest_helper.cr` | Minitest setup and fake `nss_exec` dispatcher |
+| `spec/*_spec.cr` | Full coverage of all 15 NSS entry points and parser edge cases |
 | `examples/nss_exec.sh` | Minimal example helper script (supports `/sbin/nss_exec` protocol) |
 | `test/generate_test_data.sh` | Generates random passwd/group/shadow flat files and helper script |
 | `test/stress_test.sh` | Stress/integration test suite (script-only or full NSS) |
@@ -43,18 +46,20 @@ Everything lives in a single file, `src/libnss_exec.cr` (~790 lines), which:
 ## Build, check, and install
 
 ```sh
-make                    # build libnss_exec.so.2
-make symbols            # list exported _nss_exec symbols
-make format             # crystal tool format
-make check              # verify formatting
-make deps               # shards install
-make lint               # build ameba if needed and run it on src/
-make hooks              # enable tracked pre-commit hook (core.hooksPath .githooks)
-sudo make install       # install to LIBDIR (auto-detected via libc pkg-config, fallback /usr/lib) and run ldconfig
-sudo make uninstall
+just build              # build libnss_exec.so.2
+just symbols            # list exported _nss_exec symbols
+just format             # crystal tool format
+just check              # verify formatting of src/ and spec/
+just deps               # shards install
+just lint               # build ameba if needed and run it over the repo
+just spec               # run the minitest suite
+just hooks              # enable tracked pre-commit hook (core.hooksPath .githooks)
+just ci                 # deps + build + symbols + spec + lint + check
+sudo just install       # install to LIBDIR (auto-detected via libc pkg-config, fallback /usr/lib) and run ldconfig
+sudo just uninstall
 ```
 
-Enable the tracked hook once per clone with `make hooks`. On Crystal/shard changes it runs ameba, `crystal tool format --check src/`, and a warning-as-error `crystal build --no-codegen`; every commit scans staged added lines for credential-shaped strings.
+Enable the tracked hook once per clone with `just hooks`. On Crystal/shard changes it runs ameba, `crystal tool format --check src/ spec/`, and warning-as-error `crystal build --no-codegen` checks for the module and every spec file; every commit scans staged added lines for credential-shaped strings.
 
 Install helper and enable NSS:
 
@@ -64,7 +69,7 @@ sudo cp examples/nss_exec.sh /sbin/nss_exec && sudo chmod 755 /sbin/nss_exec
 getent passwd testuser
 ```
 
-Use `NSS_EXEC_SCRIPT=/path/to/helper` to test without installing to `/sbin/nss_exec`. `make install` supports `PREFIX`, `LIBDIR`, and `DESTDIR`.
+Use `NSS_EXEC_SCRIPT=/path/to/helper` to test without installing to `/sbin/nss_exec`. `just install` reads `PREFIX`, `LIBDIR`, and `DESTDIR` from the environment.
 
 ## Script interface
 
@@ -98,6 +103,10 @@ Note: generated test helpers and `examples/nss_exec.sh` do not implement `initgr
 ## Testing
 
 ```sh
+# Minitest suite (no root needed; uses temporary fake nss_exec scripts)
+crystal spec
+# or: just spec
+
 # Generate test data (defaults: 1000 users, 100 groups, 20 members, ./test_data)
 ./test/generate_test_data.sh -u 1000 -g 100 -m 20 -o ./test_data
 # Add -i to install generated script to /sbin/nss_exec (requires root)
@@ -109,14 +118,14 @@ Note: generated test helpers and `examples/nss_exec.sh` do not implement `initgr
 ./test/stress_test.sh -d ./test_data -n 1000 -c 20
 ```
 
-`test/stress_test.sh` options: `-d DATA_DIR`, `-n NUM_LOOKUPS`, `-c CONCURRENCY`, `-N` (skip NSS tests), `-h`. It covers sequential and concurrent passwd/group lookups, enumeration, not-found behavior, and set/get/end cycles. The test helper reads `NSS_EXEC_DATA_DIR` to override its flat-file data directory.
+`spec/` covers all 15 exported NSS entry points, passwd/group/shadow parsing and overflow handling, helper exit-code mapping and argument passing, enumeration state, initgroups parsing/limits/array growth, and script-path caching. `test/stress_test.sh` options: `-d DATA_DIR`, `-n NUM_LOOKUPS`, `-c CONCURRENCY`, `-N` (skip NSS tests), `-h`. It covers sequential and concurrent passwd/group lookups, enumeration, not-found behavior, and set/get/end cycles. The test helper reads `NSS_EXEC_DATA_DIR` to override its flat-file data directory.
 
 ## Conventions
 
 - Keep all NSS code in `src/libnss_exec.cr`; do not introduce Crystal runtime objects or stdlib calls
 - Maintain C ABI signatures with `LibC` types and return NSS status constants (`-2`, `-1`, `0`, `1`)
 - Keep helper invocations shell-free via `fork`/`execve`
-- Run `make check` and `make lint` after changes; run relevant stress tests when behavior changes
+- Run `just check`, `just lint`, and `just spec` after changes; run relevant stress tests when behavior changes
 - Keep `test/*.sh` shellcheck-clean and POSIX-conscious
 
 ## Used by

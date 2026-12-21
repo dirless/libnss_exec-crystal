@@ -123,7 +123,7 @@ if [ "$SKIP_NSS" -eq 0 ]; then
             green "    ✓ libnss_exec.so.2 found via ldconfig"
         else
             red "    ✗ libnss_exec.so.2 not found"
-            red "      Build and install: make && sudo make install"
+            red "      Build and install: just build && sudo just install"
             preflight_ok=0
         fi
     fi
