@@ -32,7 +32,8 @@ Everything lives in a single file, `src/libnss_exec.cr` (~790 lines), which:
 |------|---------|
 | `src/libnss_exec.cr` | Entire module: all 15 NSS entry points and helpers |
 | `Makefile` | Build, install, symbols, format/check, deps/lint, clean |
-| `shard.yml` | Shard metadata and Ameba dev dependency |
+| `shard.yml` | Shard metadata and Ameba 1.7 dev dependency |
+| `.githooks/pre-commit` | Secret scan, ameba, format check, and compiler warning gate |
 | `examples/nss_exec.sh` | Minimal example helper script (supports `/sbin/nss_exec` protocol) |
 | `test/generate_test_data.sh` | Generates random passwd/group/shadow flat files and helper script |
 | `test/stress_test.sh` | Stress/integration test suite (script-only or full NSS) |
@@ -47,10 +48,13 @@ make symbols            # list exported _nss_exec symbols
 make format             # crystal tool format
 make check              # verify formatting
 make deps               # shards install
-make lint               # run Ameba on src/
+make lint               # build ameba if needed and run it on src/
+make hooks              # enable tracked pre-commit hook (core.hooksPath .githooks)
 sudo make install       # install to LIBDIR (auto-detected via libc pkg-config, fallback /usr/lib) and run ldconfig
 sudo make uninstall
 ```
+
+Enable the tracked hook once per clone with `make hooks`. On Crystal/shard changes it runs ameba, `crystal tool format --check src/`, and a warning-as-error `crystal build --no-codegen`; every commit scans staged added lines for credential-shaped strings.
 
 Install helper and enable NSS:
 

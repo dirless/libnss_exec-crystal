@@ -192,16 +192,29 @@ private def exec_child(pipefd : StaticArray(Int32, 2), command : UInt8*, argumen
   LibC._exit(127)
 end
 
+private def drain_pipe(fd : Int32) : Nil
+  drain = uninitialized UInt8[256]
+  loop do
+    bytes = LibC.read(fd, drain.to_unsafe.as(Void*), 256_u64)
+    next if bytes < 0 && Errno.value == Errno::EINTR
+    break if bytes <= 0
+  end
+  nil
+end
+
+private def strip_trailing_newlines(out_buf : UInt8*, total : LibC::SizeT) : LibC::SizeT
+  while total > 0 && (out_buf[total &- 1] == '\n'.ord.to_u8 || out_buf[total &- 1] == '\r'.ord.to_u8)
+    total = total &- 1
+    out_buf[total] = 0_u8
+  end
+  total
+end
+
 # Read child output from pipe into out_buf. Returns bytes read.
 # If out_buf is null or out_size <= 1, drains the pipe without storing.
 private def read_pipe_output(fd : Int32, out_buf : UInt8*, out_size : LibC::SizeT) : LibC::SizeT
   if out_buf.null? || out_size <= 1
-    drain = uninitialized UInt8[256]
-    loop do
-      bytes = LibC.read(fd, drain.to_unsafe.as(Void*), 256_u64)
-      next if bytes < 0 && Errno.value == Errno::EINTR
-      break if bytes <= 0
-    end
+    drain_pipe(fd)
     return 0_u64
   end
 
@@ -217,13 +230,7 @@ private def read_pipe_output(fd : Int32, out_buf : UInt8*, out_size : LibC::Size
   end
   out_buf[total] = 0_u8
 
-  # Strip trailing newlines
-  while total > 0 && (out_buf[total &- 1] == '\n'.ord.to_u8 || out_buf[total &- 1] == '\r'.ord.to_u8)
-    total = total &- 1
-    out_buf[total] = 0_u8
-  end
-
-  total
+  strip_trailing_newlines(out_buf, total)
 end
 
 # Map a child exit code (from waitpid) to an NSS status.
@@ -238,8 +245,9 @@ private def exit_code_to_status(wait_status : Int32) : Int32
 end
 
 # Set close-on-exec flag on a file descriptor.
-private def set_cloexec(fd : Int32) : Void
+private def set_cloexec(fd : Int32) : Nil
   LibC.fcntl(fd, LibC::F_SETFD, LibC::FD_CLOEXEC)
+  nil
 end
 
 # Wait for child process, retrying on EINTR.
@@ -745,7 +753,7 @@ fun _nss_exec_initgroups_dyn(
   user : UInt8*, group : LibC::GidT,
   start : LibC::Long*, size : LibC::Long*,
   groupsp : LibC::GidT**, limit : LibC::Long,
-  errnop : LibC::Int*
+  errnop : LibC::Int*,
 ) : LibC::Int
   out_buf = uninitialized UInt8[READ_BUF_SIZE]
   status, bytes = exec_script("initgroups".to_unsafe, user, out_buf.to_unsafe, READ_BUF_SIZE.to_u64)

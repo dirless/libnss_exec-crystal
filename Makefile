@@ -10,6 +10,7 @@
 CRYSTAL  := crystal
 INSTALL  := install
 RM       := rm -f
+AMEBA    := lib/ameba/bin/ameba
 
 # ── Installation paths ───────────────────────────────────────────────────
 PREFIX   := /usr
@@ -31,7 +32,7 @@ CRYSTAL_FLAGS := --release --no-debug
 LINK_FLAGS    := -shared -Wl,-soname,$(LIB_FILE)
 
 # ── Phony targets ────────────────────────────────────────────────────────
-.PHONY: all build clean install uninstall format check symbols deps lint help
+.PHONY: all build clean install uninstall format check symbols deps lint hooks help
 
 # ── Default ──────────────────────────────────────────────────────────────
 all: build
@@ -52,7 +53,7 @@ symbols: $(LIB_FILE)
 	@echo "==> Exported NSS symbols:"
 	@nm -D $(LIB_FILE) | grep ' T _nss_exec' | sort
 	@count=$$(nm -D $(LIB_FILE) | grep -c ' T _nss_exec'); \
-		echo "==> $$count symbols exported (expected: 14)"
+		echo "==> $$count symbols exported (expected: 15)"
 
 # ── Install the library ──────────────────────────────────────────────────
 install: $(LIB_FILE)
@@ -97,8 +98,16 @@ deps:
 
 lint: deps
 	@echo "==> Running Ameba linter ..."
-	./bin/ameba $(SRC_DIR)/
+	@if [ ! -x $(AMEBA) ]; then \
+		echo "==> Building Ameba ..."; \
+		$(CRYSTAL) build lib/ameba/bin/ameba.cr -o $(AMEBA); \
+	fi
+	$(AMEBA) $(SRC_DIR)/
 	@echo "==> Ameba passed."
+
+hooks:
+	git config core.hooksPath .githooks
+	@echo "==> Git hooks enabled (.githooks)."
 
 # ── Clean ────────────────────────────────────────────────────────────────
 clean:
@@ -122,6 +131,7 @@ help:
 	@echo "  format     Auto-format Crystal source"
 	@echo "  deps       Install shard dependencies (Ameba)"
 	@echo "  lint       Run Ameba static analysis"
+	@echo "  hooks      Enable tracked git hooks (.githooks)"
 	@echo "  clean      Remove build artifacts"
 	@echo "  distclean  Remove build artifacts and shard deps"
 	@echo "  help       This message"
